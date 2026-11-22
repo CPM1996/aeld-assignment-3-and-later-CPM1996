@@ -15,7 +15,13 @@
 #include <time.h>
 #include "aesdsocket_linkedList.h"
 
+// #define USE_AESD_CHAR_DEVICE
+
+#ifdef USE_AESD_CHAR_DEVICE
+#define SOCKETDATA_PATH "/dev/aesdchar"
+#else
 #define SOCKETDATA_PATH "/var/tmp/aesdsocketdata"
+#endif
 #define AESDSOCKET_PORT_STR "9000"
 
 typedef struct
@@ -28,7 +34,7 @@ typedef struct
 
 int globalServerRunning = 1;
 
-int sharedFd = -1;
+// int sharedFd = -1;
 pthread_mutex_t fdMutex;
 LinkedList threadsList;
 
@@ -49,7 +55,9 @@ int joinCallback(LinkedListElement *elem, void *param)
 int attendConn(CONN_INFO_T *connInfo);
 int processPacket(int connSocketFd, char *buf, int len);
 int createConnTask(int connSocketFd, struct in_addr clientAddr);
+#ifndef USE_AESD_CHAR_DEVICE
 void *timestampTask(void * param);
+#endif
 
 int main(const int argc, const char *argv[])
 {
@@ -68,7 +76,9 @@ int main(const int argc, const char *argv[])
     struct sockaddr_in connSockAddr;
     socklen_t conSockAddrLen = sizeof(connSockAddr);
 
+#ifndef USE_AESD_CHAR_DEVICE
     pthread_t timestampThread;
+#endif
 
     if(argc > 2)
     {
@@ -142,18 +152,19 @@ int main(const int argc, const char *argv[])
         }
     }
 
-    sharedFd = open(SOCKETDATA_PATH, O_RDWR | O_CREAT | O_APPEND, S_IRWXU);
-    if(sharedFd < 0)
-    {
-        syslog(LOG_ERR, "Error on open(): %m");
-
-        close(socketfd);
-        return -1;
-    }
+    // sharedFd = open(SOCKETDATA_PATH, O_RDWR | O_CREAT | O_APPEND, S_IRWXU);
+    // if(sharedFd < 0)
+    // {
+    //     syslog(LOG_ERR, "Error on open(): %m");
+    // 
+    //     close(socketfd);
+    //     return -1;
+    // }
 
     pthread_mutex_init(&fdMutex, NULL);
     initLinkedList(&threadsList);
 
+#ifndef USE_AESD_CHAR_DEVICE
     if(pthread_create(&timestampThread, NULL, timestampTask, NULL))
     {
         syslog(LOG_ERR, "Error on pthread_create(): %m");
@@ -161,6 +172,7 @@ int main(const int argc, const char *argv[])
         close(socketfd);
         return -1;
     }
+#endif    
 
     while(globalServerRunning)
     {
@@ -182,16 +194,20 @@ int main(const int argc, const char *argv[])
 
     travelList((LinkedList *) &threadsList, joinCallback, NULL);
 
+#ifndef USE_AESD_CHAR_DEVICE
     pthread_join(timestampThread, NULL);
+#endif
 
     pthread_mutex_destroy(&fdMutex);
 
-    if(sharedFd != -1)
-    {
-        close(sharedFd);
-    }
+    // if(sharedFd != -1)
+    // {
+    //     close(sharedFd);
+    // }
 
+#ifndef USE_AESD_CHAR_DEVICE
     remove(SOCKETDATA_PATH);
+#endif
     close(socketfd);
 
     return 0;
@@ -284,23 +300,33 @@ int processPacket(int connSocketFd, char *buf, int len)
     char readBuff[256];
     int readChars;
     int ret;
+    int fileFd;
 
     pthread_mutex_lock(&fdMutex);
 
-    lseek(sharedFd, 0, SEEK_END);
-    ret = write(sharedFd, buf, len);
+    fileFd = open(SOCKETDATA_PATH, O_RDWR | O_CREAT | O_APPEND, S_IRWXU);
+    if(fileFd < 0)
+    {
+        syslog(LOG_ERR, "Error on open(): %m");
+    
+        pthread_mutex_unlock(&fdMutex);
+        return -1;
+    }
+
+    lseek(fileFd, 0, SEEK_END);
+    ret = write(fileFd, buf, len);
     if((ret < len) && (errno != EINTR))
     {
         pthread_mutex_unlock(&fdMutex);
         return -1;
     }
 
-    lseek(sharedFd, 0, SEEK_SET);
+    lseek(fileFd, 0, SEEK_SET);
     
     errno = 0;
     do
     {
-        readChars = read(sharedFd, readBuff, sizeof(readBuff));
+        readChars = read(fileFd, readBuff, sizeof(readBuff));
         if((readChars > 0))
         {
             send(connSocketFd, readBuff, readChars, 0);
@@ -313,11 +339,13 @@ int processPacket(int connSocketFd, char *buf, int len)
         }
     }while(readChars > 0);
 
+    close(fileFd);
     pthread_mutex_unlock(&fdMutex);
 
     return 0;
 }
 
+#ifndef USE_AESD_CHAR_DEVICE
 void * timestampTask(void * param)
 {
     (void) param;
@@ -330,6 +358,7 @@ void * timestampTask(void * param)
     char buf[64];
     int len;
     int ret;
+    int fileFd;
 
     waitTime.tv_sec = 0;
     waitTime.tv_nsec = 1000*10^6; //100ms
@@ -345,13 +374,25 @@ void * timestampTask(void * param)
         len++;
 
         pthread_mutex_lock(&fdMutex);
-        lseek(sharedFd, 0, SEEK_END);
-        ret = write(sharedFd, buf, len);
+
+        fileFd = open(SOCKETDATA_PATH, O_RDWR | O_CREAT | O_APPEND, S_IRWXU);
+        if(fileFd < 0)
+        {
+            syslog(LOG_ERR, "Error on open(): %m");
+        
+            pthread_mutex_unlock(&fdMutex);
+            return NULL;
+        }
+
+        lseek(fileFd, 0, SEEK_END);
+        ret = write(fileFd, buf, len);
         if((ret < len) && (errno != EINTR))
         {
             pthread_mutex_unlock(&fdMutex);
             return NULL;
         }
+
+        close(fileFd);
         pthread_mutex_unlock(&fdMutex);
 
         lastTime = currentTime;
@@ -364,3 +405,4 @@ void * timestampTask(void * param)
 
     return NULL;
 }
+#endif
