@@ -347,6 +347,7 @@ void aesd_cleanup_module(void)
     {
         if(entry->buffptr)
         {
+            PDEBUG("aesd_cleanup_module: deleting entry %p\n", entry->buffptr);
             kfree(entry->buffptr);
             entry->buffptr = NULL;
         }
