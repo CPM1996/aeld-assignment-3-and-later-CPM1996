@@ -10,10 +10,11 @@
 
 #ifdef __KERNEL__
 #include <linux/string.h>
+#include <linux/printk.h>
 #else
 #include <string.h>
-#endif
 #include <stdio.h>
+#endif
 
 #include "aesd-circular-buffer.h"
 
@@ -30,9 +31,6 @@
 struct aesd_buffer_entry *aesd_circular_buffer_find_entry_offset_for_fpos(struct aesd_circular_buffer *buffer,
             size_t char_offset, size_t *entry_offset_byte_rtn )
 {
-    /**
-    * TODO: implement per description
-    */
     size_t remainingOffset = char_offset;
     uint8_t currentIndex = buffer->out_offs;
     struct aesd_buffer_entry *currentEntry;
@@ -74,10 +72,6 @@ struct aesd_buffer_entry *aesd_circular_buffer_find_entry_offset_for_fpos(struct
 */
 void aesd_circular_buffer_add_entry(struct aesd_circular_buffer *buffer, const struct aesd_buffer_entry *add_entry)
 {
-    /**
-    * TODO: implement per description
-    */
-    
     /* Copy entry */
     buffer->entry[buffer->in_offs].buffptr = add_entry->buffptr;
     buffer->entry[buffer->in_offs].size = add_entry->size;
@@ -88,7 +82,7 @@ void aesd_circular_buffer_add_entry(struct aesd_circular_buffer *buffer, const s
         buffer->in_offs = 0;
     }
 
-    /* Move output pointer to new, oldes element */
+    /* Move output pointer to new, oldest element */
     if(buffer->full)
     {
         buffer->out_offs++;
