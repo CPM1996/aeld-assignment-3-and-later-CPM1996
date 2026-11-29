@@ -15,7 +15,7 @@
 #include <time.h>
 #include "aesdsocket_linkedList.h"
 
-// #define USE_AESD_CHAR_DEVICE
+#define USE_AESD_CHAR_DEVICE
 
 #ifdef USE_AESD_CHAR_DEVICE
 #define SOCKETDATA_PATH "/dev/aesdchar"

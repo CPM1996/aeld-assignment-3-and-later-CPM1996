@@ -17,4 +17,4 @@ aesdsocket_linkedList.o : aesdsocket_linkedList.c aesdsocket_linkedList.h
 	${CC} ${CFLAGS} -c aesdsocket_linkedList.c
 
 clean :
-	rm -f aesdsocket aesdsocket.o
+	rm -f aesdsocket aesdsocket.o aesdsocket_linkedList.o
