@@ -4,7 +4,7 @@ DEBUG = y
 
 # Add your debugging flag (or not) to CFLAGS
 ifeq ($(DEBUG),y)
-  DEBFLAGS = -O -g -DSCULL_DEBUG # "-O" is needed to expand inlines
+  DEBFLAGS = -O -g -DAESD_DEBUG # "-O" is needed to expand inlines
 else
   DEBFLAGS = -O2
 endif
@@ -15,6 +15,7 @@ ifneq ($(KERNELRELEASE),)
 # call from kernel build system
 obj-m	:= aesdchar.o
 aesdchar-y := aesd-circular-buffer.o main.o
+ccflags-y := $(EXTRA_CFLAGS)
 else
 
 KERNELDIR ?= /lib/modules/$(shell uname -r)/build

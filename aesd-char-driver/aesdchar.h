@@ -27,10 +27,8 @@
 
 struct aesd_dev
 {
-    /**
-     * TODO: Add structure(s) and locks needed to complete assignment requirements
-     */
     struct aesd_circular_buffer circBuffer;
+    size_t circBufferSize;
     char *tempBuff;
     size_t tempBuffSize;
     struct mutex mutex;

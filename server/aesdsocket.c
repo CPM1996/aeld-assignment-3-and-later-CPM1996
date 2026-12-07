@@ -14,6 +14,7 @@
 #include <pthread.h>
 #include <time.h>
 #include "aesdsocket_linkedList.h"
+#include "aesd_ioctl.h"
 
 #define USE_AESD_CHAR_DEVICE
 
@@ -55,7 +56,9 @@ int joinCallback(LinkedListElement *elem, void *param)
 int attendConn(CONN_INFO_T *connInfo);
 int processPacket(int connSocketFd, char *buf, int len);
 int createConnTask(int connSocketFd, struct in_addr clientAddr);
-#ifndef USE_AESD_CHAR_DEVICE
+#ifdef USE_AESD_CHAR_DEVICE
+int processIoCtlCommand(int fileFd, char *buf, int len);
+#else
 void *timestampTask(void * param);
 #endif
 
@@ -313,15 +316,29 @@ int processPacket(int connSocketFd, char *buf, int len)
         return -1;
     }
 
-    lseek(fileFd, 0, SEEK_END);
-    ret = write(fileFd, buf, len);
-    if((ret < len) && (errno != EINTR))
+#ifdef USE_AESD_CHAR_DEVICE
+    ret = processIoCtlCommand(fileFd, buf, len);
+    if(ret < 0)
     {
+        close(fileFd);
         pthread_mutex_unlock(&fdMutex);
         return -1;
     }
 
-    lseek(fileFd, 0, SEEK_SET);
+    if(ret)
+#endif
+    {
+        lseek(fileFd, 0, SEEK_END);
+        ret = write(fileFd, buf, len);
+        if((ret < len) && (errno != EINTR))
+        {
+            close(fileFd);
+            pthread_mutex_unlock(&fdMutex);
+            return -1;
+        }
+
+        lseek(fileFd, 0, SEEK_SET);
+    }
     
     errno = 0;
     do
@@ -345,7 +362,62 @@ int processPacket(int connSocketFd, char *buf, int len)
     return 0;
 }
 
-#ifndef USE_AESD_CHAR_DEVICE
+#ifdef USE_AESD_CHAR_DEVICE
+int processIoCtlCommand(int fileFd, char *buf, int len)
+{
+    int ret = 1;
+    // unsigned int writeCmd, offsetCmd;
+    unsigned int cmdLen;
+    char *aux, *next;
+    struct aesd_seekto seekTo;
+
+    const static char command[] = "AESDCHAR_IOCSEEKTO:";
+
+    cmdLen=strlen(command);
+
+    do
+    {
+        if(len <= cmdLen)
+        {
+            break;
+        }
+
+        if(strncmp(buf, command, cmdLen) != 0)
+        {
+            break;
+        }
+
+        aux = buf + cmdLen;
+        seekTo.write_cmd = (uint32_t)strtoul(aux, &next, 10);
+
+        aux = next;
+        if((aux == NULL) || (*aux != ','))
+        {
+            break;
+        }
+
+        aux++;
+        seekTo.write_cmd_offset = (uint32_t)strtoul(aux, &next, 10);
+
+        aux = next;
+        if((aux == NULL) || (*aux != '\n'))
+        {
+            break;
+        }
+
+        if(ioctl(fileFd, AESDCHAR_IOCSEEKTO, &seekTo))
+        {
+            syslog(LOG_ERR, "Error on ioctl(): %m");
+            ret = -1;
+            break;
+        }
+
+        ret = 0;
+    } while(0);
+
+    return ret;
+}
+#else
 void * timestampTask(void * param)
 {
     (void) param;
